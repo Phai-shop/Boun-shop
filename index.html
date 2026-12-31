@@ -109,6 +109,8 @@ const seen=()=>{try{return JSON.parse(localStorage.getItem(seenKey()))||{}}catch
 const msgs=()=>mine(O).filter(o=>o.message);
 const unread=()=>msgs().filter(o=>seen()[o.id]!==o.message).length;
 
+const note=()=>S.order_note??"เราจะเติมสินค้าให้เร็วที่สุด ภายใน 24 ชั่วโมง";
+
 const views={
  inbox:()=>{const old=seen(),list=msgs();
   localStorage.setItem(seenKey(),JSON.stringify(Object.fromEntries(list.map(o=>[o.id,o.message]))));
@@ -118,10 +120,10 @@ const views={
  home:()=>img(S.ad,"hero")+card(`<h2>${esc(S.shop_name)}</h2>${btn("tab","เติมเกม","shop","w")}${btn("tab","เติมเงิน","wallet")}<div>${contact()}</div>`),
  shop:()=>games().map(g=>card(`<h2>${esc(g)}</h2>`+P.filter(p=>p.game===g).map(p=>row(`${img(p.img,"thumb")}${esc(p.name)} · ${baht(p.price)}<div class="mut">เหลือ ${p.stock}</div>${p.note?`<div class="mut desc">${esc(p.note)}</div>`:""}`,btn("buy",p.stock?"ซื้อ":"หมด",p.id,"w",!p.stock))).join(""))).join("")||card("ยังไม่มีสินค้า"),
  wallet:()=>"<h2>เติมเงิน</h2>"+card(`<b>ช่องทางที่ 1: สแกน QR</b>${img(S.qr,"qr")||'<div class="mut">ยังไม่มีรูป QR</div>'}`)+card(`<b>ช่องทางที่ 2: ติดต่อแอดมิน</b><div>${contact()}</div>`)+(admin()?"":btn("top","แจ้งโอนแล้ว","","w"))+(admin()?T:[]).map(t=>card(`${esc(t.profiles?.display_name||who(t.profiles?.email))} · ${baht(t.amount)}<div class="mut">อ้างอิง: ${esc(t.ref)}</div><b>${esc(t.status)}</b> ${admin()&&t.status==="รอ"?btn("topok","อนุมัติ",t.id,"w")+btn("topno","ปฏิเสธ",t.id):""}`)).join(""),
- orders:()=>(admin()?"<h2>ออเดอร์</h2>":"<h2>ประวัติการเติมเกม</h2>")+((admin()?O:mine(O)).map(o=>card(`<b>${esc(o.item)}</b> · ${baht(o.price)}<div>UID: ${esc(o.uid)}</div><div class="mut">${esc(o.profiles?.display_name||who(o.profiles?.email))} · ${new Date(o.created_at).toLocaleString("th-TH")}</div>${admin()&&o.message?`<div class="card">ข้อความที่ส่งแล้ว: ${esc(o.message)}</div>`:""}<b>${esc(o.status)}</b> ${admin()?btn("msg","ส่งข้อความ",o.id):""}${admin()&&o.status==="รอ"?btn("ok","สำเร็จ",o.id,"w")+btn("cancel","ยกเลิก+คืนเงิน",o.id):""}`)).join("")||"ยังไม่มีรายการ"),
+ orders:()=>(admin()?"<h2>ออเดอร์</h2>":"<h2>ประวัติการเติมเกม</h2>"+(note()?card(`<div class="desc">${esc(note())}</div>`):""))+((admin()?O:mine(O)).map(o=>card(`<b>${esc(o.item)}</b> · ${baht(o.price)}<div>UID: ${esc(o.uid)}</div><div class="mut">${esc(o.profiles?.display_name||who(o.profiles?.email))} · ${new Date(o.created_at).toLocaleString("th-TH")}</div>${admin()&&o.message?`<div class="card">ข้อความที่ส่งแล้ว: ${esc(o.message)}</div>`:""}<b>${esc(o.status)}</b> ${admin()?btn("msg","ส่งข้อความ",o.id):""}${admin()&&o.status==="รอ"?btn("ok","สำเร็จ",o.id,"w")+btn("cancel","ยกเลิก+คืนเงิน",o.id):""}`)).join("")||"ยังไม่มีรายการ"),
  products:()=>btn("add","+ เพิ่มสินค้า","","w")+P.map(p=>card(row(`${img(p.img,"thumb")}${esc(p.game)} · ${esc(p.name)}<div class="mut">${baht(p.price)} · สต็อก ${p.stock}</div>`,btn("edit","แก้ไข",p.id)+btn("del","ลบ",p.id)))).join(""),
  members:()=>"<h2>สมาชิก</h2>"+M.map(u=>card(row(`${img(u.avatar,"thumb")}${esc(u.display_name||who(u.email))}<div class="mut">${esc(who(u.email))}</div><div class="mut">${baht(u.balance)}</div>`,btn("money","แก้ยอดเงิน",u.id)))).join(""),
- settings:()=>`<h2>ตั้งค่าร้าน</h2><div class="stats"><div>ยอดขาย<b>${baht(O.filter(o=>o.status==="สำเร็จ").reduce((a,o)=>a+Number(o.price),0))}</b></div><div>ออเดอร์<b>${O.length}</b></div><div>สมาชิก<b>${M.length}</b></div></div>${btn("config","ชื่อร้าน / ลิงก์ติดต่อ","","w")}${btn("media","รูป QR / โฆษณา")}${btn("adtoggle",S.ad_on?"ปิดโฆษณาเด้ง":"เปิดโฆษณาเด้ง")}`
+ settings:()=>`<h2>ตั้งค่าร้าน</h2><div class="stats"><div>ยอดขาย<b>${baht(O.filter(o=>o.status==="สำเร็จ").reduce((a,o)=>a+Number(o.price),0))}</b></div><div>ออเดอร์<b>${O.length}</b></div><div>สมาชิก<b>${M.length}</b></div></div>${btn("config","ชื่อร้าน / ลิงก์ติดต่อ","","w")}${btn("media","รูป QR / โฆษณา")}${btn("note","แก้ข้อความแจ้งลูกค้า")}${btn("adtoggle",S.ad_on?"ปิดโฆษณาเด้ง":"เปิดโฆษณาเด้ง")}`
 };
 
 function draw(){
@@ -210,6 +212,7 @@ const acts={
  media:()=>ask("เปลี่ยนรูป",[["qr","รูป QR","","file"],["ad","รูปโฆษณา","","file"]],async f=>{
   const v={};for(const k of["qr","ad"])if(f[k].size)v[k]=await upload(f[k]);
   if(Object.keys(v).length)await setShop(v)}),
+ note:()=>ask("ข้อความในหน้าประวัติการเติมเกม",[["order_note","ข้อความ (เว้นว่างเพื่อซ่อน)",note(),"area"]],f=>setShop({order_note:f.order_note.trim()})),
  adtoggle:async()=>{await setShop({ad_on:!S.ad_on});await refresh()}
 };
 document.onclick=async e=>{
