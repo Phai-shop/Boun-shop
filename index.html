@@ -212,7 +212,10 @@ const acts={
  tab:id=>{q="";tab=id;$("nav").classList.remove("open");draw();scrollTo(0,0);return refresh()},
  in:()=>auth(false),
  reg:()=>auth(true),
- out:async()=>{await sb.auth.signOut({scope:"local"});tab="home";await refresh();toast("ออกจากระบบแล้ว")},
+ out:async()=>{
+  try{await Promise.race([sb.auth.signOut({scope:"local"}),new Promise(r=>setTimeout(r,3000))])}catch{}
+  Object.keys(localStorage).filter(k=>k.startsWith("sb-evqfvdgwuntzuwxfypqu-")).forEach(k=>localStorage.removeItem(k));
+  me=null;sessionStorage.setItem("tab","home");location.reload()},
  adclose:()=>$("ad").close(),
  buy:id=>{if(!me)return auth(false);const p=find(id);
   if(S.shop_open===false)return toast("ร้านปิดรับออเดอร์ชั่วคราว");
