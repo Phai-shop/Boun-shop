@@ -50,6 +50,14 @@ nav button{text-align:left;border-color:#333;padding:11px 18px}
 #ad img{width:100%;max-height:65vh;object-fit:contain;border-radius:10px}
 html{scroll-behavior:smooth}
 *{-webkit-tap-highlight-color:transparent}
+textarea{width:100%;min-height:90px;background:#000;color:#fff;border:1px solid #777;border-radius:8px;padding:9px;font:inherit}
+.av{width:44px;height:44px;min-height:0;border-radius:50%;padding:0;overflow:hidden;font-weight:700}
+.av img{width:100%;height:100%;object-fit:cover}
+.err{border:1px dashed #fff;border-radius:10px;padding:8px;margin:8px 0}
+.err:empty{display:none}
+#toast{position:fixed;left:16px;right:16px;bottom:20px;z-index:30;background:#fff;color:#000;border-radius:12px;padding:12px;text-align:center}
+#toast:empty{display:none}
+.desc{white-space:pre-line}
 </style>
 </head>
 <body>
@@ -58,6 +66,7 @@ html{scroll-behavior:smooth}
 <main id="view">กำลังโหลด...</main>
 <dialog id="dlg"></dialog>
 <dialog id="ad"></dialog>
+<div id="toast" role="alert"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
 <script>
 const sb=supabase.createClient("https://evqfvdgwuntzuwxfypqu.supabase.co","sb_publishable_8LhSSKo1klRuWMHgfSXMAA_sJdvAC6w");
@@ -67,6 +76,8 @@ const baht=n=>Number(n).toLocaleString()+" ฿";
 const run=async q=>{const{data,error}=await q;if(error)throw error;return data};
 const DOMAIN="@phai-shop.github.io";
 const who=e=>String(e??"").replace(DOMAIN,"");
+const thai=m=>({"Invalid login credentials":"เข้าสู่ระบบไม่สำเร็จ ชื่อหรือรหัสผ่านไม่ถูกต้อง","User already registered":"สมัครไม่สำเร็จ ชื่อนี้ถูกใช้แล้ว","Failed to fetch":"เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่"}[m]||(/password/i.test(m)?"รหัสผ่านไม่ผ่าน ใช้อย่างน้อย 6 ตัว":/email/i.test(m)?"ชื่อหรืออีเมลนี้ใช้ไม่ได้ ("+m+")":m));
+const toast=m=>{$("toast").textContent=m;clearTimeout(toast.t);toast.t=setTimeout(()=>$("toast").textContent="",4000)};
 let L=[],S={},P=[],O=[],T=[],M=[],me=null,tab="home",shown;
 const admin=()=>!!me?.is_admin;
 
@@ -91,9 +102,9 @@ const contact=()=>S.contact?.startsWith("https://")?`<a href="${esc(S.contact)}"
 const games=()=>[...new Set(P.map(p=>p.game))];
 
 const views={
- profile:()=>card(`${img(me.avatar,"qr")}<h2>${esc(me.display_name||who(me.email))}</h2><div class="mut">${esc(who(me.email))}</div>${btn("editme","แก้ไขโปรไฟล์","","w")}`)+`<div class="stats"><div>ยอดคงเหลือ<b>${baht(me.balance)}</b></div><div>เงินเข้ารวม<b>${baht(L.filter(l=>l.amount>0&&!l.source.startsWith("คืน")).reduce((a,l)=>a+l.amount,0))}</b></div><div>ออเดอร์<b>${O.filter(o=>o.user_id===me.id).length}</b></div></div><h2>ประวัติเงิน</h2>`+(L.map(l=>card(row(`${esc(l.source)}<div class="mut">${new Date(l.created_at).toLocaleString("th-TH")}</div>`,`<b>${l.amount>0?"+":""}${baht(l.amount)}</b>`))).join("")||card("ยังไม่มีรายการ")),
+ profile:()=>card(`${img(me.avatar,"qr")}<h2>${esc(me.display_name||who(me.email))}</h2><div class="mut">${esc(who(me.email))}</div>${btn("editme","แก้ไขโปรไฟล์","","w")}${btn("tab","เติมเงิน","wallet")}${admin()?"<div class=\"mut\">บัญชีแอดมิน</div>":""}`)+`<div class="stats"><div>ยอดคงเหลือ<b>${baht(me.balance)}</b></div><div>เงินเข้ารวม<b>${baht(L.filter(l=>l.amount>0&&!l.source.startsWith("คืน")).reduce((a,l)=>a+l.amount,0))}</b></div><div>ออเดอร์<b>${O.filter(o=>o.user_id===me.id).length}</b></div></div><h2>ประวัติเงิน</h2>`+(L.map(l=>card(row(`${esc(l.source)}<div class="mut">${new Date(l.created_at).toLocaleString("th-TH")}</div>`,`<b>${l.amount>0?"+":""}${baht(l.amount)}</b>`))).join("")||card("ยังไม่มีรายการ"))+btn("out","ออกจากระบบ"),
  home:()=>img(S.ad,"hero")+card(`<h2>${esc(S.shop_name)}</h2>${btn("tab","เติมเกม","shop","w")}${btn("tab","เติมเงิน","wallet")}<div>${contact()}</div>`),
- shop:()=>games().map(g=>card(`<h2>${esc(g)}</h2>`+P.filter(p=>p.game===g).map(p=>row(`${img(p.img,"thumb")}${esc(p.name)} · ${baht(p.price)}<div class="mut">เหลือ ${p.stock}</div>${p.note?`<div class="mut">${esc(p.note)}</div>`:""}`,btn("buy",p.stock?"ซื้อ":"หมด",p.id,"w",!p.stock))).join(""))).join("")||card("ยังไม่มีสินค้า"),
+ shop:()=>games().map(g=>card(`<h2>${esc(g)}</h2>`+P.filter(p=>p.game===g).map(p=>row(`${img(p.img,"thumb")}${esc(p.name)} · ${baht(p.price)}<div class="mut">เหลือ ${p.stock}</div>${p.note?`<div class="mut desc">${esc(p.note)}</div>`:""}`,btn("buy",p.stock?"ซื้อ":"หมด",p.id,"w",!p.stock))).join(""))).join("")||card("ยังไม่มีสินค้า"),
  wallet:()=>"<h2>เติมเงิน</h2>"+card(`<b>ช่องทางที่ 1: สแกน QR</b>${img(S.qr,"qr")||'<div class="mut">ยังไม่มีรูป QR</div>'}`)+card(`<b>ช่องทางที่ 2: ติดต่อแอดมิน</b><div>${contact()}</div>`)+(admin()?"":btn("top","แจ้งโอนแล้ว","","w"))+T.map(t=>card(`${esc(t.profiles?.display_name||who(t.profiles?.email))} · ${baht(t.amount)}<div class="mut">อ้างอิง: ${esc(t.ref)}</div><b>${esc(t.status)}</b> ${admin()&&t.status==="รอ"?btn("topok","อนุมัติ",t.id,"w")+btn("topno","ปฏิเสธ",t.id):""}`)).join(""),
  orders:()=>"<h2>ออเดอร์</h2>"+(O.map(o=>card(`<b>${esc(o.item)}</b> · ${baht(o.price)}<div>UID: ${esc(o.uid)}</div><div class="mut">${esc(o.profiles?.display_name||who(o.profiles?.email))} · ${new Date(o.created_at).toLocaleString("th-TH")}</div>${o.message?`<div class="card">ข้อความจากร้าน: ${esc(o.message)}</div>`:""}<b>${esc(o.status)}</b> ${admin()?btn("msg","ส่งข้อความ",o.id):""}${admin()&&o.status==="รอ"?btn("ok","สำเร็จ",o.id,"w")+btn("cancel","ยกเลิก+คืนเงิน",o.id):""}`)).join("")||"ยังไม่มีรายการ"),
  products:()=>btn("add","+ เพิ่มสินค้า","","w")+P.map(p=>card(row(`${img(p.img,"thumb")}${esc(p.game)} · ${esc(p.name)}<div class="mut">${baht(p.price)} · สต็อก ${p.stock}</div>`,btn("edit","แก้ไข",p.id)+btn("del","ลบ",p.id)))).join(""),
@@ -103,7 +114,7 @@ const views={
 
 function draw(){
  $("brand").textContent=S.shop_name;
- $("me").innerHTML=me?`${admin()?"แอดมิน":baht(me.balance)} ${btn("out","ออก")}`:btn("in","เข้าสู่ระบบ","","w")+btn("reg","สมัคร");
+ $("me").innerHTML=me?btn("tab",me.avatar?img(me.avatar):esc((me.display_name||who(me.email))[0].toUpperCase()),"profile","av"):btn("in","เข้าสู่ระบบ","","w")+btn("reg","สมัคร");
  const tabs=[["home","หน้าหลัก"],["shop","เติมเกม"],["wallet","เติมเงิน"]];
  if(me)tabs.push(["profile","โปรไฟล์"],["orders","ออเดอร์"]);
  if(admin())tabs.push(["products","สินค้า/สต็อก"],["members","สมาชิก"],["settings","ตั้งค่าร้าน"]);
@@ -115,13 +126,13 @@ function draw(){
 
 function ask(title,fields,done){
  const d=$("dlg");
- d.innerHTML=`<form><h2>${esc(title)}</h2>${fields.map(([k,l,v="",t="text"])=>`<label>${l}<input name="${k}" type="${t}" value="${esc(v)}" ${t==="file"?'accept="image/*"':""}></label>`).join("")}<button class="w">ตกลง</button><button type="button" id="no">ยกเลิก</button></form>`;
+ d.innerHTML=`<form novalidate><h2>${esc(title)}</h2>${fields.map(([k,l,v="",t="text"])=>`<label>${l}${t==="area"?`<textarea name="${k}">${esc(v)}</textarea>`:`<input name="${k}" type="${t}" value="${esc(v)}" ${t==="file"?'accept="image/*"':""}>`}</label>`).join("")}<div class="err" role="alert"></div><button class="w">ตกลง</button><button type="button" id="no">ยกเลิก</button></form>`;
  $("no").onclick=()=>d.close();
  d.firstChild.onsubmit=async e=>{
   e.preventDefault();
-  const ok=e.target.querySelector(".w");ok.disabled=true;
+  const ok=e.target.querySelector(".w"),er=e.target.querySelector(".err");ok.disabled=true;er.textContent="";
   try{await done(Object.fromEntries(new FormData(e.target)));d.close();await refresh()}
-  catch(err){alert(err.message);ok.disabled=false}
+  catch(err){er.textContent=thai(err.message);ok.disabled=false}
  };
  d.showModal();
 }
@@ -135,7 +146,7 @@ async function upload(file,dir=""){
  return sb.storage.from("images").getPublicUrl(name).data.publicUrl;
 }
 const whole=(v,min=0)=>{if(v===""||!Number.isInteger(+v)||+v<min)throw Error("ตัวเลขไม่ถูกต้อง");return+v};
-const productForm=p=>ask(p?"แก้ไขสินค้า":"เพิ่มสินค้า",[["game","ชื่อเกม",p?.game],["name","ชื่อสินค้า",p?.name],["price","ราคา",p?.price,"number"],["stock","สต็อก",p?.stock,"number"],["note","หมายเหตุ / วิธีเติม (ลูกค้าเห็น)",p?.note],["pic","รูปสินค้า","","file"]],async f=>{
+const productForm=p=>ask(p?"แก้ไขสินค้า":"เพิ่มสินค้า",[["game","ชื่อเกม",p?.game],["name","ชื่อสินค้า",p?.name],["price","ราคา",p?.price,"number"],["stock","สต็อก",p?.stock,"number"],["note","รายละเอียดสินค้า / วิธีเติม (ลูกค้าเห็น)",p?.note,"area"],["pic","รูปสินค้า","","file"]],async f=>{
  const v={game:f.game.trim(),name:f.name.trim(),price:whole(f.price,1),stock:whole(f.stock),note:f.note.trim()};
  if(!v.game||!v.name)throw Error("กรอกชื่อให้ครบ");
  if(f.pic.size)v.img=await upload(f.pic);
@@ -144,7 +155,8 @@ const productForm=p=>ask(p?"แก้ไขสินค้า":"เพิ่ม�
 const auth=reg=>ask(reg?"สมัครสมาชิก":"เข้าสู่ระบบ",[["id","ชื่อผู้ใช้ หรือ อีเมล"],["password","รหัสผ่าน (6 ตัวขึ้นไป)","","password"]],async f=>{
  let email=f.id.trim().toLowerCase();
  if(!email.includes("@")){
-  if(!/^[a-z0-9_]{3,20}$/.test(email))throw Error("ชื่อใช้ a-z, 0-9 หรือ _ ยาว 3-20 ตัว");
+  if(!f.password)throw Error("กรุณากรอกรหัสผ่าน");
+ if(!/^[a-z0-9_]{3,20}$/.test(email)&&!email.includes("@"))throw Error("ชื่อใช้ a-z, 0-9 หรือ _ ยาว 3-20 ตัว");
   email+=DOMAIN;
  }else if(reg&&email.endsWith(DOMAIN))throw Error("ใส่เฉพาะชื่อ");
  await run(reg?sb.auth.signUp({email,password:f.password}):sb.auth.signInWithPassword({email,password:f.password}));
@@ -183,9 +195,11 @@ document.onclick=async e=>{
  if(e.target.id==="menu")return $("nav").classList.toggle("open");
  if(!e.target.closest("nav"))$("nav").classList.remove("open");
  const b=e.target.closest("[data-a]");if(!b)return;
- try{await acts[b.dataset.a](b.dataset.id)}catch(err){alert(err.message)}
+ try{await acts[b.dataset.a](b.dataset.id)}catch(err){toast(thai(err.message))}
 };
-refresh().then(()=>{
+load().then(async()=>{
+ if(admin()){await sb.auth.signOut();await load()}
+ draw();
  if(S.ad_on&&S.ad){$("ad").innerHTML=img(S.ad)+btn("adclose","ปิด ✕","","w");$("ad").showModal()}
 }).catch(err=>$("view").textContent="เชื่อมต่อไม่ได้: "+err.message);
 </script>
