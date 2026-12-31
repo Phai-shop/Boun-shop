@@ -212,7 +212,7 @@ const acts={
  tab:id=>{q="";tab=id;$("nav").classList.remove("open");draw();scrollTo(0,0);return refresh()},
  in:()=>auth(false),
  reg:()=>auth(true),
- out:async()=>{await run(sb.auth.signOut());tab="home";await refresh()},
+ out:async()=>{await sb.auth.signOut({scope:"local"});tab="home";await refresh();toast("ออกจากระบบแล้ว")},
  adclose:()=>$("ad").close(),
  buy:id=>{if(!me)return auth(false);const p=find(id);
   if(S.shop_open===false)return toast("ร้านปิดรับออเดอร์ชั่วคราว");
