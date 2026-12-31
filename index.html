@@ -72,25 +72,26 @@ textarea{width:100%;min-height:90px;background:#000;color:#fff;border:1px solid 
 const sb=supabase.createClient("https://evqfvdgwuntzuwxfypqu.supabase.co","sb_publishable_8LhSSKo1klRuWMHgfSXMAA_sJdvAC6w");
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
-const baht=n=>Number(n).toLocaleString()+" ฿";
+const baht=n=>Number(n||0).toLocaleString("th-TH",{maximumFractionDigits:2})+" บาท";
 const run=async q=>{const{data,error}=await q;if(error)throw error;return data};
 const DOMAIN="@phai-shop.github.io";
 const who=e=>String(e??"").replace(DOMAIN,"");
 const thai=m=>({"Invalid login credentials":"เข้าสู่ระบบไม่สำเร็จ ชื่อหรือรหัสผ่านไม่ถูกต้อง","User already registered":"สมัครไม่สำเร็จ ชื่อนี้ถูกใช้แล้ว","Failed to fetch":"เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่"}[m]||(/password/i.test(m)?"รหัสผ่านไม่ผ่าน ใช้อย่างน้อย 6 ตัว":/email/i.test(m)?"ชื่อหรืออีเมลนี้ใช้ไม่ได้ ("+m+")":m));
 const toast=m=>{$("toast").textContent=m;clearTimeout(toast.t);toast.t=setTimeout(()=>$("toast").textContent="",4000)};
-let L=[],S={},P=[],O=[],T=[],M=[],me=null,tab="home",shown;
+let L=[],S={},P=[],O=[],T=[],M=[],me=null,tab=sessionStorage.getItem("tab")||"home",shown;
 const admin=()=>!!me?.is_admin;
 
 async function load(){
  const{data:{session}}=await sb.auth.getSession();
- [S,P]=await Promise.all([run(sb.from("settings").select().single()),run(sb.from("products").select().order("game").order("price"))]);
- me=null;O=[];T=[];M=[];L=[];
+ const[s,p]=await Promise.all([run(sb.from("settings").select().single()),run(sb.from("products").select().order("game").order("price"))]);
+ let u=null,o=[],t=[],l=[],m=[];
  if(session){
-  me=await run(sb.from("profiles").select().eq("id",session.user.id).single());
-  [O,T]=await Promise.all(["orders","topups"].map(t=>run(sb.from(t).select("*,profiles(email,display_name)").order("id",{ascending:false}).limit(100))));
-  L=await run(sb.from("money_log").select().eq("user_id",me.id).order("id",{ascending:false}).limit(1000));
-  if(me.is_admin)M=await run(sb.from("profiles").select().order("email"));
+  u=await run(sb.from("profiles").select().eq("id",session.user.id).single());
+  [o,t]=await Promise.all(["orders","topups"].map(n=>run(sb.from(n).select("*,profiles(email,display_name)").order("id",{ascending:false}).limit(100))));
+  l=await run(sb.from("money_log").select().eq("user_id",u.id).order("id",{ascending:false}).limit(1000));
+  if(u.is_admin)m=await run(sb.from("profiles").select().order("email"));
  }
+ S=s;P=p;me=u;O=o;T=t;L=l;M=m;
 }
 const refresh=async()=>{await load();draw()};
 
@@ -101,27 +102,44 @@ const img=(src,cls="")=>src?`<img class="${cls}" src="${esc(src)}" alt="">`:"";
 const contact=()=>S.contact?.startsWith("https://")?`<a href="${esc(S.contact)}" target="_blank" rel="noopener"><button class="w">ติดต่อแอดมิน</button></a>`:`<span class="mut">ยังไม่ได้ตั้งลิงก์ติดต่อ</span>`;
 const games=()=>[...new Set(P.map(p=>p.game))];
 
+const mine=a=>a.filter(x=>x.user_id===me.id);
+const when=d=>new Date(d).toLocaleString("th-TH");
+const seenKey=()=>"seen:"+me.id;
+const seen=()=>{try{return JSON.parse(localStorage.getItem(seenKey()))||{}}catch{return{}}};
+const msgs=()=>mine(O).filter(o=>o.message);
+const unread=()=>msgs().filter(o=>seen()[o.id]!==o.message).length;
+
 const views={
- profile:()=>card(`${img(me.avatar,"qr")}<h2>${esc(me.display_name||who(me.email))}</h2><div class="mut">${esc(who(me.email))}</div>${btn("editme","แก้ไขโปรไฟล์","","w")}${btn("tab","เติมเงิน","wallet")}${admin()?"<div class=\"mut\">บัญชีแอดมิน</div>":""}`)+`<div class="stats"><div>ยอดคงเหลือ<b>${baht(me.balance)}</b></div><div>เงินเข้ารวม<b>${baht(L.filter(l=>l.amount>0&&!l.source.startsWith("คืน")).reduce((a,l)=>a+l.amount,0))}</b></div><div>ออเดอร์<b>${O.filter(o=>o.user_id===me.id).length}</b></div></div><h2>ประวัติเงิน</h2>`+(L.map(l=>card(row(`${esc(l.source)}<div class="mut">${new Date(l.created_at).toLocaleString("th-TH")}</div>`,`<b>${l.amount>0?"+":""}${baht(l.amount)}</b>`))).join("")||card("ยังไม่มีรายการ"))+btn("out","ออกจากระบบ"),
+ inbox:()=>{const old=seen(),list=msgs();
+  localStorage.setItem(seenKey(),JSON.stringify(Object.fromEntries(list.map(o=>[o.id,o.message]))));
+  return"<h2>ข้อความจากร้าน</h2>"+(list.map(o=>card(`${old[o.id]!==o.message?"<b>ใหม่</b> ":""}<b>${esc(o.item)}</b><div class="desc">${esc(o.message)}</div><div class="mut">สั่งเมื่อ ${when(o.created_at)}</div>`)).join("")||card("ยังไม่มีข้อความ"))},
+ topups:()=>"<h2>ประวัติการเติมเงิน</h2>"+(mine(T).map(t=>card(row(`${baht(t.amount)}<div class="mut">อ้างอิง: ${esc(t.ref)}</div>${t.created_at?`<div class="mut">${when(t.created_at)}</div>`:""}`,`<b>${esc(t.status)}</b>`))).join("")||card("ยังไม่มีรายการ"))+`<details><summary>เงินเข้าบัญชีทั้งหมด</summary>${L.filter(l=>l.amount>0&&!l.source.startsWith("คืน")).map(l=>card(row(`${esc(l.source)}<div class="mut">${when(l.created_at)}</div>`,`<b>+${baht(l.amount)}</b>`))).join("")||card("ยังไม่มีรายการ")}</details>`,
+ profile:()=>card(`${img(me.avatar,"qr")}<h2>${esc(me.display_name||who(me.email))}</h2><div class="mut">${esc(who(me.email))}</div>${btn("editme","แก้ไขโปรไฟล์","","w")}${btn("tab","เติมเงิน","wallet")}${admin()?"<div class=\"mut\">บัญชีแอดมิน</div>":""}`)+`<div class="stats"><div>ยอดคงเหลือ<b>${baht(me.balance)}</b></div><div>เงินเข้ารวม<b>${baht(L.filter(l=>l.amount>0&&!l.source.startsWith("คืน")).reduce((a,l)=>a+Number(l.amount),0))}</b></div><div>ออเดอร์<b>${mine(O).length}</b></div></div>`+btn("out","ออกจากระบบ"),
  home:()=>img(S.ad,"hero")+card(`<h2>${esc(S.shop_name)}</h2>${btn("tab","เติมเกม","shop","w")}${btn("tab","เติมเงิน","wallet")}<div>${contact()}</div>`),
  shop:()=>games().map(g=>card(`<h2>${esc(g)}</h2>`+P.filter(p=>p.game===g).map(p=>row(`${img(p.img,"thumb")}${esc(p.name)} · ${baht(p.price)}<div class="mut">เหลือ ${p.stock}</div>${p.note?`<div class="mut desc">${esc(p.note)}</div>`:""}`,btn("buy",p.stock?"ซื้อ":"หมด",p.id,"w",!p.stock))).join(""))).join("")||card("ยังไม่มีสินค้า"),
- wallet:()=>"<h2>เติมเงิน</h2>"+card(`<b>ช่องทางที่ 1: สแกน QR</b>${img(S.qr,"qr")||'<div class="mut">ยังไม่มีรูป QR</div>'}`)+card(`<b>ช่องทางที่ 2: ติดต่อแอดมิน</b><div>${contact()}</div>`)+(admin()?"":btn("top","แจ้งโอนแล้ว","","w"))+T.map(t=>card(`${esc(t.profiles?.display_name||who(t.profiles?.email))} · ${baht(t.amount)}<div class="mut">อ้างอิง: ${esc(t.ref)}</div><b>${esc(t.status)}</b> ${admin()&&t.status==="รอ"?btn("topok","อนุมัติ",t.id,"w")+btn("topno","ปฏิเสธ",t.id):""}`)).join(""),
- orders:()=>"<h2>ออเดอร์</h2>"+(O.map(o=>card(`<b>${esc(o.item)}</b> · ${baht(o.price)}<div>UID: ${esc(o.uid)}</div><div class="mut">${esc(o.profiles?.display_name||who(o.profiles?.email))} · ${new Date(o.created_at).toLocaleString("th-TH")}</div>${o.message?`<div class="card">ข้อความจากร้าน: ${esc(o.message)}</div>`:""}<b>${esc(o.status)}</b> ${admin()?btn("msg","ส่งข้อความ",o.id):""}${admin()&&o.status==="รอ"?btn("ok","สำเร็จ",o.id,"w")+btn("cancel","ยกเลิก+คืนเงิน",o.id):""}`)).join("")||"ยังไม่มีรายการ"),
+ wallet:()=>"<h2>เติมเงิน</h2>"+card(`<b>ช่องทางที่ 1: สแกน QR</b>${img(S.qr,"qr")||'<div class="mut">ยังไม่มีรูป QR</div>'}`)+card(`<b>ช่องทางที่ 2: ติดต่อแอดมิน</b><div>${contact()}</div>`)+(admin()?"":btn("top","แจ้งโอนแล้ว","","w"))+(admin()?T:[]).map(t=>card(`${esc(t.profiles?.display_name||who(t.profiles?.email))} · ${baht(t.amount)}<div class="mut">อ้างอิง: ${esc(t.ref)}</div><b>${esc(t.status)}</b> ${admin()&&t.status==="รอ"?btn("topok","อนุมัติ",t.id,"w")+btn("topno","ปฏิเสธ",t.id):""}`)).join(""),
+ orders:()=>(admin()?"<h2>ออเดอร์</h2>":"<h2>ประวัติการเติมเกม</h2>")+((admin()?O:mine(O)).map(o=>card(`<b>${esc(o.item)}</b> · ${baht(o.price)}<div>UID: ${esc(o.uid)}</div><div class="mut">${esc(o.profiles?.display_name||who(o.profiles?.email))} · ${new Date(o.created_at).toLocaleString("th-TH")}</div>${admin()&&o.message?`<div class="card">ข้อความที่ส่งแล้ว: ${esc(o.message)}</div>`:""}<b>${esc(o.status)}</b> ${admin()?btn("msg","ส่งข้อความ",o.id):""}${admin()&&o.status==="รอ"?btn("ok","สำเร็จ",o.id,"w")+btn("cancel","ยกเลิก+คืนเงิน",o.id):""}`)).join("")||"ยังไม่มีรายการ"),
  products:()=>btn("add","+ เพิ่มสินค้า","","w")+P.map(p=>card(row(`${img(p.img,"thumb")}${esc(p.game)} · ${esc(p.name)}<div class="mut">${baht(p.price)} · สต็อก ${p.stock}</div>`,btn("edit","แก้ไข",p.id)+btn("del","ลบ",p.id)))).join(""),
  members:()=>"<h2>สมาชิก</h2>"+M.map(u=>card(row(`${img(u.avatar,"thumb")}${esc(u.display_name||who(u.email))}<div class="mut">${esc(who(u.email))}</div><div class="mut">${baht(u.balance)}</div>`,btn("money","แก้ยอดเงิน",u.id)))).join(""),
- settings:()=>`<h2>ตั้งค่าร้าน</h2><div class="stats"><div>ยอดขาย<b>${baht(O.filter(o=>o.status==="สำเร็จ").reduce((a,o)=>a+o.price,0))}</b></div><div>ออเดอร์<b>${O.length}</b></div><div>สมาชิก<b>${M.length}</b></div></div>${btn("config","ชื่อร้าน / ลิงก์ติดต่อ","","w")}${btn("media","รูป QR / โฆษณา")}${btn("adtoggle",S.ad_on?"ปิดโฆษณาเด้ง":"เปิดโฆษณาเด้ง")}`
+ settings:()=>`<h2>ตั้งค่าร้าน</h2><div class="stats"><div>ยอดขาย<b>${baht(O.filter(o=>o.status==="สำเร็จ").reduce((a,o)=>a+Number(o.price),0))}</b></div><div>ออเดอร์<b>${O.length}</b></div><div>สมาชิก<b>${M.length}</b></div></div>${btn("config","ชื่อร้าน / ลิงก์ติดต่อ","","w")}${btn("media","รูป QR / โฆษณา")}${btn("adtoggle",S.ad_on?"ปิดโฆษณาเด้ง":"เปิดโฆษณาเด้ง")}`
 };
 
 function draw(){
  $("brand").textContent=S.shop_name;
  $("me").innerHTML=me?btn("tab",me.avatar?img(me.avatar):esc((me.display_name||who(me.email))[0].toUpperCase()),"profile","av"):btn("in","เข้าสู่ระบบ","","w")+btn("reg","สมัคร");
  const tabs=[["home","หน้าหลัก"],["shop","เติมเกม"],["wallet","เติมเงิน"]];
- if(me)tabs.push(["profile","โปรไฟล์"],["orders","ออเดอร์"]);
+ const n=me&&!admin()?unread():0;
+ if(me)tabs.push(["profile","โปรไฟล์"]);
+ if(me&&!admin())tabs.push(["inbox","ข้อความจากร้าน"+(n?` (${n} ใหม่)`:"")],["orders","ประวัติเติมเกม"],["topups","ประวัติเติมเงิน"]);
+ if(admin())tabs.push(["orders","ออเดอร์"]);
  if(admin())tabs.push(["products","สินค้า/สต็อก"],["members","สมาชิก"],["settings","ตั้งค่าร้าน"]);
  if(!tabs.some(t=>t[0]===tab))tab="home";
  $("nav").innerHTML=tabs.map(([k,l])=>btn("tab",l,k,k===tab?"on":"")).join("");
+ sessionStorage.setItem("tab",tab);
  $("view").className=shown===tab?"":"in";shown=tab;
  $("view").innerHTML=views[tab]();
+ if(tab==="inbox")$("nav").querySelector('[data-id="inbox"]').textContent="ข้อความจากร้าน";
+ $("menu").textContent=n&&tab!=="inbox"?`☰ ${n}`:"☰";
 }
 
 function ask(title,fields,done){
@@ -145,7 +163,7 @@ async function upload(file,dir=""){
  await run(sb.storage.from("images").upload(name,blob,{contentType:"image/jpeg"}));
  return sb.storage.from("images").getPublicUrl(name).data.publicUrl;
 }
-const whole=(v,min=0)=>{if(v===""||!Number.isInteger(+v)||+v<min)throw Error("ตัวเลขไม่ถูกต้อง");return+v};
+const whole=(v,min=0)=>{if(!/^\d+$/.test(String(v).trim())||+v<min)throw Error("ตัวเลขไม่ถูกต้อง");return+v};
 const productForm=p=>ask(p?"แก้ไขสินค้า":"เพิ่มสินค้า",[["game","ชื่อเกม",p?.game],["name","ชื่อสินค้า",p?.name],["price","ราคา",p?.price,"number"],["stock","สต็อก",p?.stock,"number"],["note","รายละเอียดสินค้า / วิธีเติม (ลูกค้าเห็น)",p?.note,"area"],["pic","รูปสินค้า","","file"]],async f=>{
  const v={game:f.game.trim(),name:f.name.trim(),price:whole(f.price,1),stock:whole(f.stock),note:f.note.trim()};
  if(!v.game||!v.name)throw Error("กรอกชื่อให้ครบ");
@@ -177,7 +195,10 @@ const acts={
  cancel:async id=>{if(confirm("ยกเลิกและคืนเงิน?")){await run(sb.rpc("cancel_order",{o_id:+id}));await refresh()}},
  topok:async id=>{if(confirm("ตรวจแล้วว่าเงินเข้าจริง?")){await run(sb.rpc("approve_topup",{t_id:+id}));await refresh()}},
  topno:async id=>{await run(sb.from("topups").update({status:"ปฏิเสธ"}).eq("id",id));await refresh()},
- msg:id=>ask("ข้อความถึงลูกค้า",[["m","ข้อความ",O.find(o=>o.id==id).message]],f=>run(sb.from("orders").update({message:f.m.trim()}).eq("id",id))),
+ msg:id=>ask("ข้อความถึงลูกค้า",[["m","ข้อความ",O.find(o=>o.id==id).message]],async f=>{
+  const d=await run(sb.from("orders").update({message:f.m.trim()}).eq("id",id).select("id"));
+  if(!d.length)throw Error("ส่งไม่สำเร็จ ตรวจสิทธิ์แก้ไขตาราง orders ใน Supabase");
+  toast("ส่งข้อความแล้ว")}),
  editme:()=>ask("แก้ไขโปรไฟล์",[["n","ชื่อที่แสดง",me.display_name],["pic","รูปโปรไฟล์","","file"]],async f=>{
   const a=f.pic.size?await upload(f.pic,`avatars/${me.id}/`):me.avatar;
   await run(sb.rpc("set_profile",{n:f.n.trim(),a}))}),
@@ -197,8 +218,12 @@ document.onclick=async e=>{
  const b=e.target.closest("[data-a]");if(!b)return;
  try{await acts[b.dataset.a](b.dataset.id)}catch(err){toast(thai(err.message))}
 };
+const snap=()=>JSON.stringify([me,O,T,L,P,S]);
+setInterval(async()=>{
+ if(!me||document.hidden||$("dlg").open)return;
+ try{const before=snap();await load();if(before!==snap())draw()}catch{}
+},15000);
 load().then(async()=>{
- if(admin()){await sb.auth.signOut();await load()}
  draw();
  if(S.ad_on&&S.ad){$("ad").innerHTML=img(S.ad)+btn("adclose","ปิด ✕","","w");$("ad").showModal()}
 }).catch(err=>$("view").textContent="เชื่อมต่อไม่ได้: "+err.message);
