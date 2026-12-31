@@ -147,7 +147,7 @@ function draw(){
  if(admin())tabs.push(["orders","ออเดอร์"]);
  if(admin())tabs.push(["products","สินค้า/สต็อก"],["members","สมาชิก"],["settings","ตั้งค่าร้าน"]);
  if(!tabs.some(t=>t[0]===tab))tab="home";
- $("nav").innerHTML=tabs.map(([k,l])=>btn("tab",l,k,k===tab?"on":"")).join("");
+ $("nav").innerHTML=tabs.map(([k,l])=>btn("tab",l,k,k===tab?"on":"")).join("")+`<div class="mut">เวอร์ชัน 10</div>`;
  sessionStorage.setItem("tab",tab);
  $("view").className=shown===tab?"":"in";shown=tab;
  const open=[...document.querySelectorAll("details[data-o][open]")].map(d=>d.dataset.o);
